@@ -56,7 +56,7 @@ export function NetworkSection() {
         </div>
       ) : null}
 
-      <section className="overflow-hidden rounded-[0.875rem] border border-border bg-surface">
+      <section className="overflow-hidden rounded-[1rem] border border-border bg-surface">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <Network className="size-4 text-muted" />
           <h2 className="text-[13.5px] font-semibold text-fg">Interfaces</h2>
@@ -99,7 +99,7 @@ export function NetworkSection() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-[0.875rem] border border-border bg-surface">
+      <section className="overflow-hidden rounded-[1rem] border border-border bg-surface">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-[13.5px] font-semibold text-fg">
             Listening ports

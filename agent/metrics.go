@@ -26,10 +26,14 @@ type netSample struct {
 }
 
 type metricsCollector struct {
-	mu      sync.Mutex
-	lastCPU *cpuSample
-	lastNet *netSample
+	mu       sync.Mutex
+	lastCPU  *cpuSample
+	lastNet  *netSample
+	cached   *MetricsSnapshot
+	cachedAt time.Time
 }
+
+const metricsCacheTTL = 2 * time.Second
 
 type MetricsSnapshot struct {
 	Timestamp     int64          `json:"timestamp"`
@@ -126,6 +130,14 @@ func newMetricsCollector() *metricsCollector {
 }
 
 func (c *metricsCollector) collect(ctx context.Context) MetricsSnapshot {
+	c.mu.Lock()
+	if c.cached != nil && time.Since(c.cachedAt) < metricsCacheTTL {
+		snap := *c.cached
+		c.mu.Unlock()
+		return snap
+	}
+	c.mu.Unlock()
+
 	hostname, _ := os.Hostname()
 	disks := readAllDiskMetrics()
 	primaryDisk := DiskMetrics{Path: "/"}
@@ -156,6 +168,13 @@ func (c *metricsCollector) collect(ctx context.Context) MetricsSnapshot {
 		Processes:     readTopProcesses(ctx, 40),
 	}
 	snap.CPU.UsagePercent = c.readCPUUsage()
+
+	c.mu.Lock()
+	copied := snap
+	c.cached = &copied
+	c.cachedAt = time.Now()
+	c.mu.Unlock()
+
 	return snap
 }
 

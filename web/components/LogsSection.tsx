@@ -130,7 +130,7 @@ export function LogsSection() {
         </div>
       ) : null}
 
-      <section className="overflow-hidden rounded-[0.875rem] border border-border bg-surface">
+      <section className="overflow-hidden rounded-[1rem] border border-border bg-surface">
         <pre className="max-h-[65vh] overflow-auto p-4 font-mono text-[11.5px] leading-relaxed whitespace-pre text-fg">
           {loading
             ? 'Loading logs…'

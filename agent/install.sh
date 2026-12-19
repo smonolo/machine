@@ -90,13 +90,18 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   cat <<EOF > "${ENV_FILE}"
 AGENT_SECRET=${GENERATED_SECRET}
 AGENT_ADDR=127.0.0.1:8787
-AGENT_ALLOWED_ROOTS=/home,/var/log,/etc,/tmp
+AGENT_ALLOWED_ROOTS=/
 EOF
   echo "Created ${ENV_FILE} with a new AGENT_SECRET."
 else
   echo "Updating ${ENV_FILE} (preserving existing values)..."
   ensure_env_key "AGENT_ADDR" "127.0.0.1:8787"
-  ensure_env_key "AGENT_ALLOWED_ROOTS" "/home,/var/log,/etc,/tmp"
+  ensure_env_key "AGENT_ALLOWED_ROOTS" "/"
+  # Upgrade previous restrictive default automatically so full read-only browsing works.
+  if grep -qE '^AGENT_ALLOWED_ROOTS=/home,/var/log,/etc,/tmp$' "${ENV_FILE}"; then
+    sed -i 's|^AGENT_ALLOWED_ROOTS=/home,/var/log,/etc,/tmp$|AGENT_ALLOWED_ROOTS=/|' "${ENV_FILE}"
+    echo "Updated AGENT_ALLOWED_ROOTS to / (read-only enforced by systemd)."
+  fi
 fi
 
 chown "root:${SERVICE_USER}" "${ENV_FILE}"

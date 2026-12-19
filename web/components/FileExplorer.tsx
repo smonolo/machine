@@ -59,6 +59,18 @@ export function FileExplorer() {
     void loadDirectory('')
   }, [loadDirectory])
 
+  useEffect(() => {
+    if (!preview && !previewLoading && !previewError) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreview(null)
+        setPreviewError(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [preview, previewLoading, previewError])
+
   const openPreview = useCallback(async (path: string) => {
     setPreviewLoading(true)
     setPreviewError(null)
@@ -143,7 +155,7 @@ export function FileExplorer() {
         </div>
       ) : null}
 
-      <section className="overflow-hidden rounded-[0.875rem] border border-border bg-surface">
+      <section className="overflow-hidden rounded-[1rem] border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2.5 font-mono text-[12px]">
           {crumbs.length > 0 ? (
             crumbs.map((crumb, idx) => (
@@ -242,11 +254,12 @@ export function FileExplorer() {
       {preview || previewLoading || previewError ? (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div
-            className="fixed inset-0 bg-black/40"
+            className="fixed inset-0 bg-black/60 backdrop-blur-[2px] dark:bg-black/80"
             onClick={() => {
               setPreview(null)
               setPreviewError(null)
             }}
+            aria-hidden="true"
           />
           <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-xl">
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">

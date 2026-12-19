@@ -190,7 +190,7 @@ export function ShellConsole() {
       </div>
 
       <div
-        className="flex h-[calc(100dvh-14rem)] min-h-[340px] flex-col overflow-hidden rounded-[0.875rem] border border-border bg-[#0a0a0a] text-[#fafafa] shadow-sm sm:h-[68vh] sm:min-h-[420px]"
+        className="flex h-[calc(100dvh-14rem)] min-h-[340px] flex-col overflow-hidden rounded-[1rem] border border-border bg-[#0a0a0a] text-[#fafafa] shadow-sm sm:h-[68vh] sm:min-h-[420px]"
         onClick={() => inputRef.current?.focus()}
       >
         {/* Terminal chrome */}

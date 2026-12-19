@@ -42,6 +42,15 @@ export function ServicesSection() {
     void load()
   }, [load])
 
+  useEffect(() => {
+    if (!selectedUnit) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedUnit(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectedUnit])
+
   const openLogs = useCallback(async (unit: string) => {
     setSelectedUnit(unit)
     setLogsLoading(true)
@@ -137,7 +146,7 @@ export function ServicesSection() {
         </div>
       </div>
 
-      <section className="overflow-hidden rounded-[0.875rem] border border-border bg-surface">
+      <section className="overflow-hidden rounded-[1rem] border border-border bg-surface">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[12.5px]">
             <thead>
@@ -199,8 +208,9 @@ export function ServicesSection() {
       {selectedUnit ? (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div
-            className="fixed inset-0 bg-black/40"
+            className="fixed inset-0 bg-black/60 backdrop-blur-[2px] dark:bg-black/80"
             onClick={() => setSelectedUnit(null)}
+            aria-hidden="true"
           />
           <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-xl">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">

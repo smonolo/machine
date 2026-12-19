@@ -12,10 +12,22 @@ ExecStart=/usr/local/bin/machine-agent
 Restart=on-failure
 RestartSec=3
 
-# Hardening (adjust if you intentionally need broader write access)
+# Keep agent footprint tiny on the VM
+Environment=GOMAXPROCS=1
+MemoryMax=64M
+CPUQuota=15%
+TasksMax=32
+
+# Full read-only filesystem access without running as root:
+# CAP_DAC_READ_SEARCH allows reading any file/dir; ProtectSystem + ReadOnlyPaths block writes.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+
+# Hardening
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+ReadOnlyPaths=-/home -/root -/srv -/opt -/mnt -/media
 ProtectKernelTunables=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true

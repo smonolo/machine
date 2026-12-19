@@ -151,9 +151,9 @@ func main() {
 	collector := newMetricsCollector()
 
 	rootMux := http.NewServeMux()
-	// Unauthenticated minimal liveness check (no host info leaked).
+	// Unauthenticated minimal liveness check (no host or version info leaked).
 	rootMux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": agentVersion})
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 	rootMux.Handle("/", requireHMACAuth([]byte(secret), buildMux(collector, roots)))
 

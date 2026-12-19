@@ -76,7 +76,7 @@ export async function agentFetch(
     'X-Machine-Signature': signature,
   }
   if (options.userEmail) {
-    headers['X-Machine-User'] = options.userEmail
+    headers['X-Machine-User'] = options.userEmail.replace(/[\r\n]+/g, '')
   }
   if (method === 'POST') {
     headers['Content-Type'] = 'application/json'

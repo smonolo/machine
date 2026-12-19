@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -100,6 +101,14 @@ func runCommand(ctx context.Context, req ExecRequest, roots []string, userEmail 
 	defer cancel()
 
 	cmd := exec.CommandContext(cmdCtx, "/bin/sh", "-c", command)
+	// Place command in its own process group so timeouts kill any child processes cleanly.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
 	if cwd != "" {
 		cmd.Dir = cwd
 	}

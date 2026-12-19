@@ -49,7 +49,7 @@ type FilePreview struct {
 
 func normalizeAllowedRoots(raw string) []string {
 	if strings.TrimSpace(raw) == "" {
-		raw = "/home,/var/log,/etc,/tmp"
+		raw = "/"
 	}
 	parts := strings.Split(raw, ",")
 	roots := make([]string, 0, len(parts))

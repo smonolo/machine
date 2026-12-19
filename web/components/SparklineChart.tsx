@@ -1,25 +1,43 @@
 'use client'
 
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+
+export type ChartSeries = {
+  key: string
+  label: string
+  dashed?: boolean
+}
+
+export type ChartPoint = {
+  time: string
+  [key: string]: string | number
+}
+
 export function SparklineChart({
-  values,
-  max,
-  color = 'var(--brand)',
-  height = 84,
+  data,
+  series,
+  domain,
+  formatValue,
+  height = 140,
 }: {
-  values: number[]
-  max?: number
-  color?: string
+  data: ChartPoint[]
+  series: ChartSeries[]
+  domain?: [number, number]
+  formatValue: (value: number) => string
   height?: number
 }) {
-  const width = 320
-  const pad = 4
-  const usableW = width - pad * 2
-  const usableH = height - pad * 2
-
-  if (values.length < 2) {
+  if (data.length < 2) {
     return (
       <div
-        className="flex w-full items-center justify-center rounded-[0.5rem] bg-canvas text-[11.5px] text-placeholder"
+        className="flex w-full items-center justify-center rounded-[0.625rem] bg-canvas text-[11.5px] text-placeholder"
         style={{ height }}
       >
         Collecting samples…
@@ -27,42 +45,85 @@ export function SparklineChart({
     )
   }
 
-  const peak =
-    max !== undefined
-      ? max
-      : Math.max(1, ...values.map(v => (Number.isFinite(v) ? v : 0)))
-
-  const points = values.map((v, i) => {
-    const x = pad + (i / (values.length - 1)) * usableW
-    const clamped = Math.max(0, Math.min(peak, Number.isFinite(v) ? v : 0))
-    const y = pad + usableH - (clamped / peak) * usableH
-    return [x, y] as const
-  })
-
-  const linePath = points
-    .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`)
-    .join(' ')
-
-  const areaPath = `${linePath} L${points[points.length - 1][0].toFixed(1)},${(pad + usableH).toFixed(1)} L${points[0][0].toFixed(1)},${(pad + usableH).toFixed(1)} Z`
-
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      className="w-full overflow-visible rounded-[0.5rem] bg-canvas"
-      style={{ height }}
-      aria-hidden="true"
-    >
-      <path d={areaPath} fill={color} fillOpacity="0.12" />
-      <path
-        d={linePath}
-        fill="none"
-        stroke={color}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
+    <div className="w-full" style={{ height }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart
+          data={data}
+          margin={{ top: 6, right: 6, left: -12, bottom: 0 }}
+        >
+          <CartesianGrid
+            vertical={false}
+            stroke="var(--border)"
+            strokeDasharray="3 3"
+          />
+          <XAxis
+            dataKey="time"
+            tick={{ fontSize: 10, fill: 'var(--placeholder)' }}
+            tickLine={false}
+            axisLine={false}
+            minTickGap={36}
+          />
+          <YAxis
+            domain={domain ?? [0, 'auto']}
+            tick={{ fontSize: 10, fill: 'var(--placeholder)' }}
+            tickLine={false}
+            axisLine={false}
+            width={48}
+            tickFormatter={v => formatValue(Number(v))}
+          />
+          <Tooltip
+            content={({ active, payload, label }) => {
+              if (!active || !payload || payload.length === 0) return null
+              return (
+                <div className="rounded-[0.5rem] border border-border bg-surface px-2.5 py-1.5 text-[11.5px] shadow-sm">
+                  <div className="mb-1 font-mono text-[10.5px] text-muted">
+                    {String(label ?? '')}
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    {payload.map(entry => {
+                      const matched = series.find(s => s.key === entry.dataKey)
+                      return (
+                        <div
+                          key={String(entry.dataKey)}
+                          className="flex items-center justify-between gap-3 font-mono text-fg tabular-nums"
+                        >
+                          <span className="text-muted">
+                            {matched?.label ?? String(entry.dataKey)}
+                          </span>
+                          <span className="font-medium">
+                            {formatValue(Number(entry.value ?? 0))}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            }}
+          />
+          {series.map(s => (
+            <Area
+              key={s.key}
+              type="monotone"
+              dataKey={s.key}
+              stroke={s.dashed ? 'var(--muted)' : 'var(--fg)'}
+              strokeWidth={1.75}
+              strokeDasharray={s.dashed ? '4 3' : undefined}
+              fill={s.dashed ? 'transparent' : 'var(--fg)'}
+              fillOpacity={s.dashed ? 0 : 0.08}
+              isAnimationActive={false}
+              dot={false}
+              activeDot={{
+                r: 3,
+                fill: s.dashed ? 'var(--muted)' : 'var(--fg)',
+                stroke: 'var(--surface)',
+                strokeWidth: 1.5,
+              }}
+            />
+          ))}
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   )
 }
