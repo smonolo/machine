@@ -18,6 +18,9 @@ export const metadata: Metadata = {
   title: 'Machine Explorer',
   description:
     'Minimal virtual machine monitoring, file system explorer, and shell console.',
+  icons: {
+    icon: '/favicon.ico',
+  },
   robots: {
     index: false,
     follow: false,
