@@ -85,6 +85,33 @@ export type ServicesResponse = {
   services: ServiceInfo[]
 }
 
+export type CronJob = {
+  schedule: string
+  user: string
+  command: string
+  source: string
+}
+
+export type CronDirEntry = {
+  period: string
+  name: string
+  path: string
+  enabled: boolean
+}
+
+export type SystemdTimer = {
+  unit: string
+  activates: string
+  next: string
+  last: string
+}
+
+export type CronResponse = {
+  jobs: CronJob[]
+  dirEntries: CronDirEntry[]
+  timers: SystemdTimer[]
+}
+
 export type NetworkInterface = {
   name: string
   mac: string

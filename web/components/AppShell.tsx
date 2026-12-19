@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import {
   Activity,
   ChevronRight,
+  Clock,
   FolderOpen,
   LogOut,
   Menu,
@@ -34,6 +35,12 @@ const NAV_ITEMS = [
     label: 'Services',
     description: 'Systemd units & states',
     icon: Server,
+  },
+  {
+    href: '/cron',
+    label: 'Cron',
+    description: 'Crontabs & systemd timers',
+    icon: Clock,
   },
   {
     href: '/network',

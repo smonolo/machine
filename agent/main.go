@@ -48,6 +48,10 @@ func buildMux(collector *metricsCollector, roots []string) http.Handler {
 		writeJSON(w, http.StatusOK, readServices(r.Context()))
 	})
 
+	mux.HandleFunc("GET /cron", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, readCron(r.Context()))
+	})
+
 	mux.HandleFunc("GET /network", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, readNetworkInfo(r.Context()))
 	})
