@@ -1,0 +1,25 @@
+[Unit]
+Description=Machine VM Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=machine
+Group=machine
+EnvironmentFile=/etc/machine-agent/agent.env
+ExecStart=/usr/local/bin/machine-agent
+Restart=on-failure
+RestartSec=3
+
+# Hardening (adjust if you intentionally need broader write access)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+node_modules
+web/.next
+web/out
+agent/bin
+*.tsbuildinfo
+.env
+.env.local

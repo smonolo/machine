@@ -1,0 +1,25 @@
+{
+  "name": "machine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minimal VM monitoring, file explorer, and shell console powered by Next.js on Vercel and a lightweight Go agent on the VM.",
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=web run dev",
+    "build": "npm --workspace=web run build",
+    "start": "npm --workspace=web run start",
+    "typecheck": "npm --workspace=web run typecheck",
+    "test": "npm --workspace=web run test",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "check": "npm run format:check && npm run typecheck && npm run test",
+    "agent:build": "cd agent && GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o bin/machine-agent .",
+    "agent:test": "cd agent && go test -v ./..."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "prettier-plugin-tailwindcss": "^0.6.14"
+  }
+}

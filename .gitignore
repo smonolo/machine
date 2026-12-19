@@ -1,0 +1,25 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Next.js
+web/.next/
+web/out/
+web/next-env.d.ts
+*.tsbuildinfo
+
+# Go agent binary
+agent/bin/
+agent/machine-agent
+
+# Env files
+.env
+.env.local
+.env*.local
+web/.env.local
+agent/.env
+
+# OS / misc
+.DS_Store
+*.log
