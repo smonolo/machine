@@ -1,209 +1,301 @@
 'use client'
 
-import { useState } from 'react'
-import { AlertCircle, Play, Trash2 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Terminal, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { consumeShellDraft } from '@/lib/shell-draft'
 import type { ExecResult } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
-type HistoryEntry = {
-  id: number
-  result: ExecResult
-}
+type TerminalEntry =
+  | { id: number; kind: 'info'; text: string }
+  | { id: number; kind: 'error'; text: string }
+  | { id: number; kind: 'exec'; result: ExecResult }
+
+const QUICK_COMMANDS = [
+  'uname -a && uptime',
+  'df -h',
+  'free -h',
+  'systemctl --failed',
+  'whoami && id',
+]
 
 let nextId = 1
 
 export function ShellConsole() {
   const [command, setCommand] = useState('')
   const [cwd, setCwd] = useState('')
-  const [timeoutSeconds, setTimeoutSeconds] = useState('15')
   const [running, setRunning] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [history, setHistory] = useState<HistoryEntry[]>([])
+  const [cmdHistory, setCmdHistory] = useState<string[]>([])
+  const [historyIdx, setHistoryIdx] = useState<number>(-1)
+  const [entries, setEntries] = useState<TerminalEntry[]>([
+    {
+      id: nextId++,
+      kind: 'info',
+      text: 'Connected to machine-agent web console. Use ↑/↓ for history, Ctrl+L or "clear" to clear.',
+    },
+  ])
 
-  async function run(e: React.FormEvent) {
-    e.preventDefault()
-    const trimmed = command.trim()
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    const draft = consumeShellDraft()
+    if (draft) {
+      setCommand(draft)
+    }
+    if (window.matchMedia('(min-width: 640px)').matches) {
+      inputRef.current?.focus()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+    }
+  }, [entries, running])
+
+  async function runCommand(rawCmd: string) {
+    const trimmed = rawCmd.trim()
     if (!trimmed || running) return
 
+    if (trimmed === 'clear') {
+      setEntries([])
+      setCommand('')
+      setHistoryIdx(-1)
+      return
+    }
+
+    setCmdHistory(prev => {
+      const next = [trimmed, ...prev.filter(c => c !== trimmed)]
+      return next.slice(0, 50)
+    })
+    setHistoryIdx(-1)
+    setCommand('')
     setRunning(true)
-    setError(null)
+
+    // Handle standalone `cd <dir>` by resolving it via pwd on the VM so cwd persists across commands.
+    const cdMatch = trimmed.match(/^cd(?:\s+(.+))?$/)
+    const execCommand = cdMatch ? `cd ${cdMatch[1] || '~'} && pwd` : trimmed
+
     try {
-      const parsedTimeout = Math.max(
-        1,
-        Math.min(60, Number.parseInt(timeoutSeconds, 10) || 15)
-      )
       const res = await fetch('/api/exec', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          command: trimmed,
+          command: execCommand,
           cwd: cwd.trim(),
-          timeoutSeconds: parsedTimeout,
+          timeoutSeconds: 20,
         }),
       })
 
       if (!res.ok) {
-        let message = `HTTP ${res.status}`
-        try {
-          const json = (await res.json()) as { error?: string }
-          if (json.error) message = json.error
-        } catch {}
-        setError(message)
+        const json = (await res.json().catch(() => ({}))) as { error?: string }
+        setEntries(prev => [
+          ...prev,
+          {
+            id: nextId++,
+            kind: 'error',
+            text: json.error || `HTTP ${res.status}`,
+          },
+        ])
         return
       }
 
       const result = (await res.json()) as ExecResult
-      setHistory(prev => [{ id: nextId++, result }, ...prev])
-      setCommand('')
+      if (cdMatch && result.exitCode === 0) {
+        const nextCwd = result.stdout.trim().split('\n').pop()?.trim()
+        if (nextCwd) {
+          setCwd(nextCwd)
+        }
+      }
+
+      setEntries(prev => [
+        ...prev,
+        {
+          id: nextId++,
+          kind: 'exec',
+          result: { ...result, command: trimmed },
+        },
+      ])
     } catch {
-      setError('Failed to execute command')
+      setEntries(prev => [
+        ...prev,
+        { id: nextId++, kind: 'error', text: 'Failed to execute command.' },
+      ])
     } finally {
       setRunning(false)
+      window.setTimeout(() => inputRef.current?.focus(), 0)
     }
   }
 
+  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'l' && e.ctrlKey) {
+      e.preventDefault()
+      setEntries([])
+      return
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (cmdHistory.length === 0) return
+      const nextIdx = Math.min(historyIdx + 1, cmdHistory.length - 1)
+      setHistoryIdx(nextIdx)
+      setCommand(cmdHistory[nextIdx])
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      if (historyIdx <= 0) {
+        setHistoryIdx(-1)
+        setCommand('')
+      } else {
+        const nextIdx = historyIdx - 1
+        setHistoryIdx(nextIdx)
+        setCommand(cmdHistory[nextIdx])
+      }
+    }
+  }
+
+  const promptLabel = cwd || '~'
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[18px] font-semibold tracking-[-0.3px] text-fg">
             Shell
           </h1>
           <p className="text-[12.5px] text-muted">
-            Run bounded, audited commands on the VM via the Go agent.
+            Interactive web console backed by bounded, audited agent execution.
           </p>
         </div>
 
-        {history.length > 0 ? (
-          <Button variant="outline" size="sm" onClick={() => setHistory([])}>
-            <Trash2 className="size-3.5" /> Clear history
-          </Button>
-        ) : null}
+        <Button variant="outline" size="sm" onClick={() => setEntries([])}>
+          <Trash2 className="size-3.5" /> Clear
+        </Button>
       </div>
 
-      <form
-        onSubmit={run}
-        className="flex flex-col gap-3 rounded-[0.875rem] border border-border bg-surface p-4"
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[11.5px] text-muted">Quick:</span>
+        {QUICK_COMMANDS.map(cmd => (
+          <Button
+            key={cmd}
+            variant="outline"
+            size="xs"
+            className="font-mono"
+            disabled={running}
+            onClick={() => void runCommand(cmd)}
+          >
+            {cmd}
+          </Button>
+        ))}
+      </div>
+
+      <div
+        className="flex h-[calc(100dvh-14rem)] min-h-[340px] flex-col overflow-hidden rounded-[0.875rem] border border-border bg-[#0a0a0a] text-[#fafafa] shadow-sm sm:h-[68vh] sm:min-h-[420px]"
+        onClick={() => inputRef.current?.focus()}
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="shell-cwd" className="text-[12px] text-muted">
-              Working directory (optional)
-            </label>
-            <Input
-              id="shell-cwd"
-              value={cwd}
-              onChange={e => setCwd(e.target.value)}
-              placeholder="/home"
-              className="font-mono text-[12.5px]"
-            />
+        {/* Terminal chrome */}
+        <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[11.5px] text-white/60">
+          <div className="flex items-center gap-2 font-mono">
+            <Terminal className="size-3.5 text-white/70" />
+            <span>machine-shell</span>
+            <span className="text-white/30">·</span>
+            <span className="truncate text-white/80">{promptLabel}</span>
           </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="shell-timeout" className="text-[12px] text-muted">
-              Timeout (1–60s)
-            </label>
-            <Input
-              id="shell-timeout"
-              type="number"
-              min={1}
-              max={60}
-              value={timeoutSeconds}
-              onChange={e => setTimeoutSeconds(e.target.value)}
-              className="font-mono text-[12.5px]"
-            />
-          </div>
+          <span className="font-mono text-[11px] text-white/40">
+            {running ? 'running…' : 'ready'}
+          </span>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="shell-cmd" className="text-[12px] text-muted">
-            Command
-          </label>
-          <div className="flex gap-2">
-            <Input
-              id="shell-cmd"
-              value={command}
-              onChange={e => setCommand(e.target.value)}
-              placeholder="uname -a && uptime"
-              className="font-mono text-[12.5px]"
-              autoFocus
-            />
-            <Button type="submit" disabled={running || !command.trim()}>
-              <Play className="size-3.5" />
-              {running ? 'Running...' : 'Run'}
-            </Button>
-          </div>
-        </div>
-      </form>
-
-      {error ? (
-        <div className="flex items-start gap-2.5 rounded-[0.875rem] border border-danger/25 bg-danger-bg px-4 py-3 text-[13px] text-danger">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      ) : null}
-
-      <div className="flex flex-col gap-3">
-        {history.length === 0 ? (
-          <div className="rounded-[0.875rem] border border-dashed border-border bg-surface p-8 text-center text-[13px] text-muted">
-            Run a command above to see stdout, stderr, exit code, and timing.
-          </div>
-        ) : (
-          history.map(({ id, result }) => (
-            <section
-              key={id}
-              className="overflow-hidden rounded-[0.875rem] border border-border bg-surface"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-                <div className="min-w-0 font-mono text-[12.5px] font-medium text-fg">
-                  <span className="mr-2 text-muted">$</span>
-                  {result.command}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={result.exitCode === 0 ? 'default' : 'danger'}>
-                    exit {result.exitCode}
-                  </Badge>
-                  {result.timedOut ? (
-                    <Badge variant="danger">timed out</Badge>
+        {/* Scrollback */}
+        <div
+          ref={scrollRef}
+          className="min-h-0 flex-1 overflow-y-auto p-4 font-mono text-[12.5px] leading-relaxed"
+        >
+          <div className="flex flex-col gap-3">
+            {entries.map(entry => {
+              if (entry.kind === 'info') {
+                return (
+                  <div key={entry.id} className="text-white/45">
+                    {entry.text}
+                  </div>
+                )
+              }
+              if (entry.kind === 'error') {
+                return (
+                  <div key={entry.id} className="text-red-400">
+                    error: {entry.text}
+                  </div>
+                )
+              }
+              const { result } = entry
+              return (
+                <div key={entry.id} className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 break-all">
+                      <span className="text-white/65">{result.cwd || '~'}</span>
+                      <span className="mx-1.5 text-white/35">$</span>
+                      <span className="text-white">{result.command}</span>
+                    </div>
+                    <span
+                      className={cn(
+                        'shrink-0 text-[11px]',
+                        result.exitCode === 0
+                          ? 'text-white/40'
+                          : 'text-white/80 underline decoration-white/40'
+                      )}
+                    >
+                      exit {result.exitCode} · {result.durationMs}ms
+                      {result.timedOut ? ' · timed out' : ''}
+                      {result.truncated ? ' · truncated' : ''}
+                    </span>
+                  </div>
+                  {result.stdout ? (
+                    <pre className="break-words whitespace-pre-wrap text-[#fafafa]">
+                      {result.stdout}
+                    </pre>
                   ) : null}
-                  {result.truncated ? (
-                    <Badge variant="muted">truncated</Badge>
+                  {result.stderr ? (
+                    <pre className="break-words whitespace-pre-wrap text-white/75">
+                      {result.stderr}
+                    </pre>
                   ) : null}
-                  <span className="font-mono text-[11.5px] text-muted">
-                    {result.durationMs}ms
-                  </span>
                 </div>
-              </div>
+              )
+            })}
+            {running ? (
+              <div className="animate-pulse text-white/50">Running…</div>
+            ) : null}
+          </div>
+        </div>
 
-              <div className="flex flex-col gap-2 p-4">
-                {result.cwd ? (
-                  <span className="font-mono text-[11px] text-muted">
-                    cwd: {result.cwd}
-                  </span>
-                ) : null}
-
-                {result.stdout ? (
-                  <pre className="overflow-x-auto rounded-[0.625rem] border border-border bg-canvas p-3 font-mono text-[12px] leading-relaxed whitespace-pre text-fg">
-                    {result.stdout}
-                  </pre>
-                ) : null}
-
-                {result.stderr ? (
-                  <pre className="overflow-x-auto rounded-[0.625rem] border border-danger/25 bg-danger-bg p-3 font-mono text-[12px] leading-relaxed whitespace-pre text-danger">
-                    {result.stderr}
-                  </pre>
-                ) : null}
-
-                {!result.stdout && !result.stderr ? (
-                  <span className="font-mono text-[12px] text-muted">
-                    (no output)
-                  </span>
-                ) : null}
-              </div>
-            </section>
-          ))
-        )}
+        {/* Prompt input */}
+        <form
+          onSubmit={e => {
+            e.preventDefault()
+            void runCommand(command)
+          }}
+          className="flex items-center gap-2 border-t border-white/10 bg-white/[0.02] px-4 py-2.5 font-mono text-[13px]"
+        >
+          <span className="max-w-[35%] shrink-0 truncate text-white/65">
+            {promptLabel}
+          </span>
+          <span className="shrink-0 text-white/40">$</span>
+          <input
+            ref={inputRef}
+            type="text"
+            enterKeyHint="send"
+            value={command}
+            onChange={e => setCommand(e.target.value)}
+            onKeyDown={handleKeyDown}
+            disabled={running}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="type a command…"
+            className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-white/25 disabled:opacity-50 sm:text-[13px]"
+          />
+        </form>
       </div>
     </div>
   )

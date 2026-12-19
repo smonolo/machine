@@ -16,6 +16,10 @@ import (
 	"time"
 )
 
+// agentVersion can be overridden at build time via:
+// -ldflags="-X main.agentVersion=abc1234"
+var agentVersion = "dev"
+
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -34,6 +38,24 @@ func buildMux(collector *metricsCollector, roots []string) http.Handler {
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		snap := collector.collect(r.Context())
 		writeJSON(w, http.StatusOK, snap)
+	})
+
+	mux.HandleFunc("GET /users", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, readUsers(r.Context()))
+	})
+
+	mux.HandleFunc("GET /services", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, readServices(r.Context()))
+	})
+
+	mux.HandleFunc("GET /network", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, readNetworkInfo(r.Context()))
+	})
+
+	mux.HandleFunc("GET /logs", func(w http.ResponseWriter, r *http.Request) {
+		unit := r.URL.Query().Get("unit")
+		lines, _ := strconv.Atoi(r.URL.Query().Get("lines"))
+		writeJSON(w, http.StatusOK, readLogs(r.Context(), unit, lines))
 	})
 
 	mux.HandleFunc("GET /fs/list", func(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +153,7 @@ func main() {
 	rootMux := http.NewServeMux()
 	// Unauthenticated minimal liveness check (no host info leaked).
 	rootMux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": agentVersion})
 	})
 	rootMux.Handle("/", requireHMACAuth([]byte(secret), buildMux(collector, roots)))
 
@@ -145,7 +167,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("machine-agent listening on %s (roots=%v)", addr, roots)
+		log.Printf("machine-agent %s listening on %s (roots=%v)", agentVersion, addr, roots)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server error: %v", err)
 		}

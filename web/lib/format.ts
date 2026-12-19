@@ -12,6 +12,15 @@ export function formatBytes(bytes: number): string {
     : `${value.toFixed(1)} ${units[idx]}`
 }
 
+export function formatBytesPerSec(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 B/s'
+  return `${formatBytes(bytesPerSec)}/s`
+}
+
+export function formatNumber(value: number): string {
+  return new Intl.NumberFormat('en-US').format(value)
+}
+
 export function formatUptime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return '0m'
   const days = Math.floor(seconds / 86_400)

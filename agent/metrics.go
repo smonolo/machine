@@ -19,24 +19,34 @@ type cpuSample struct {
 	total uint64
 }
 
+type netSample struct {
+	rxBytes uint64
+	txBytes uint64
+	at      time.Time
+}
+
 type metricsCollector struct {
 	mu      sync.Mutex
 	lastCPU *cpuSample
+	lastNet *netSample
 }
 
 type MetricsSnapshot struct {
-	Timestamp     int64         `json:"timestamp"`
-	Hostname      string        `json:"hostname"`
-	OS            string        `json:"os"`
-	Arch          string        `json:"arch"`
-	Kernel        string        `json:"kernel"`
-	CPUs          int           `json:"cpus"`
-	UptimeSeconds float64       `json:"uptimeSeconds"`
-	LoadAvg       [3]float64    `json:"loadAvg"`
-	CPU           CPUMetrics    `json:"cpu"`
-	Memory        MemoryMetrics `json:"memory"`
-	Disk          DiskMetrics   `json:"disk"`
-	Processes     []ProcessInfo `json:"processes"`
+	Timestamp     int64          `json:"timestamp"`
+	Hostname      string         `json:"hostname"`
+	OS            string         `json:"os"`
+	Arch          string         `json:"arch"`
+	Kernel        string         `json:"kernel"`
+	AgentVersion  string         `json:"agentVersion"`
+	CPUs          int            `json:"cpus"`
+	UptimeSeconds float64        `json:"uptimeSeconds"`
+	LoadAvg       [3]float64     `json:"loadAvg"`
+	CPU           CPUMetrics     `json:"cpu"`
+	Memory        MemoryMetrics  `json:"memory"`
+	Disk          DiskMetrics    `json:"disk"`
+	Disks         []DiskMetrics  `json:"disks"`
+	Network       NetworkMetrics `json:"network"`
+	Processes     []ProcessInfo  `json:"processes"`
 }
 
 type CPUMetrics struct {
@@ -47,15 +57,26 @@ type MemoryMetrics struct {
 	TotalBytes     uint64  `json:"totalBytes"`
 	UsedBytes      uint64  `json:"usedBytes"`
 	AvailableBytes uint64  `json:"availableBytes"`
+	SwapTotalBytes uint64  `json:"swapTotalBytes"`
+	SwapUsedBytes  uint64  `json:"swapUsedBytes"`
 	UsagePercent   float64 `json:"usagePercent"`
 }
 
 type DiskMetrics struct {
+	Device       string  `json:"device"`
 	Path         string  `json:"path"`
+	FSType       string  `json:"fsType"`
 	TotalBytes   uint64  `json:"totalBytes"`
 	UsedBytes    uint64  `json:"usedBytes"`
 	FreeBytes    uint64  `json:"freeBytes"`
 	UsagePercent float64 `json:"usagePercent"`
+}
+
+type NetworkMetrics struct {
+	RxBytes    uint64  `json:"rxBytes"`
+	TxBytes    uint64  `json:"txBytes"`
+	RxPerSec   float64 `json:"rxPerSec"`
+	TxPerSec   float64 `json:"txPerSec"`
 }
 
 type ProcessInfo struct {
@@ -66,30 +87,74 @@ type ProcessInfo struct {
 	Command string  `json:"command"`
 }
 
+var virtualFSTypes = map[string]bool{
+	"autofs":      true,
+	"binfmt_misc": true,
+	"bpf":         true,
+	"cgroup":      true,
+	"cgroup2":     true,
+	"configfs":    true,
+	"debugfs":     true,
+	"devpts":      true,
+	"devtmpfs":    true,
+	"efivarfs":    true,
+	"fusectl":     true,
+	"hugetlbfs":   true,
+	"mqueue":      true,
+	"nsfs":        true,
+	"overlay":     true,
+	"proc":        true,
+	"pstore":      true,
+	"ramfs":       true,
+	"rpc_pipefs":  true,
+	"securityfs":  true,
+	"squashfs":    true,
+	"sysfs":       true,
+	"tmpfs":       true,
+	"tracefs":     true,
+}
+
 func newMetricsCollector() *metricsCollector {
 	c := &metricsCollector{}
 	if sample, err := readCPUSample(); err == nil {
 		c.lastCPU = &sample
+	}
+	if rx, tx, err := readTotalNetBytes(); err == nil {
+		c.lastNet = &netSample{rxBytes: rx, txBytes: tx, at: time.Now()}
 	}
 	return c
 }
 
 func (c *metricsCollector) collect(ctx context.Context) MetricsSnapshot {
 	hostname, _ := os.Hostname()
-	snap := MetricsSnapshot{
-		Timestamp: time.Now().UnixMilli(),
-		Hostname:  hostname,
-		OS:        runtime.GOOS,
-		Arch:      runtime.GOARCH,
-		Kernel:    readKernelVersion(),
-		CPUs:      runtime.NumCPU(),
-		Disk:      readDiskMetrics("/"),
-		Processes: readTopProcesses(ctx, 20),
+	disks := readAllDiskMetrics()
+	primaryDisk := DiskMetrics{Path: "/"}
+	if len(disks) > 0 {
+		primaryDisk = disks[0]
+		for _, d := range disks {
+			if d.Path == "/" {
+				primaryDisk = d
+				break
+			}
+		}
 	}
 
-	snap.UptimeSeconds = readUptime()
-	snap.LoadAvg = readLoadAvg()
-	snap.Memory = readMemoryMetrics()
+	snap := MetricsSnapshot{
+		Timestamp:     time.Now().UnixMilli(),
+		Hostname:      hostname,
+		OS:            runtime.GOOS,
+		Arch:          runtime.GOARCH,
+		Kernel:        readKernelVersion(),
+		AgentVersion:  agentVersion,
+		CPUs:          runtime.NumCPU(),
+		UptimeSeconds: readUptime(),
+		LoadAvg:       readLoadAvg(),
+		Memory:        readMemoryMetrics(),
+		Disk:          primaryDisk,
+		Disks:         disks,
+		Network:       c.readNetworkMetrics(),
+		Processes:     readTopProcesses(ctx, 40),
+	}
 	snap.CPU.UsagePercent = c.readCPUUsage()
 	return snap
 }
@@ -123,6 +188,61 @@ func (c *metricsCollector) readCPUUsage() float64 {
 		return 100
 	}
 	return roundOne(used)
+}
+
+func (c *metricsCollector) readNetworkMetrics() NetworkMetrics {
+	rx, tx, err := readTotalNetBytes()
+	if err != nil {
+		return NetworkMetrics{}
+	}
+
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	out := NetworkMetrics{RxBytes: rx, TxBytes: tx}
+	if c.lastNet != nil {
+		elapsed := now.Sub(c.lastNet.at).Seconds()
+		if elapsed > 0.1 {
+			if rx >= c.lastNet.rxBytes {
+				out.RxPerSec = roundOne(float64(rx-c.lastNet.rxBytes) / elapsed)
+			}
+			if tx >= c.lastNet.txBytes {
+				out.TxPerSec = roundOne(float64(tx-c.lastNet.txBytes) / elapsed)
+			}
+		}
+	}
+	c.lastNet = &netSample{rxBytes: rx, txBytes: tx, at: now}
+	return out
+}
+
+func readTotalNetBytes() (uint64, uint64, error) {
+	data, err := os.ReadFile("/proc/net/dev")
+	if err != nil {
+		return 0, 0, err
+	}
+	var totalRx, totalTx uint64
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		colon := strings.IndexByte(line, ':')
+		if colon < 0 {
+			continue
+		}
+		iface := strings.TrimSpace(line[:colon])
+		if iface == "lo" || iface == "" {
+			continue
+		}
+		fields := strings.Fields(line[colon+1:])
+		if len(fields) < 9 {
+			continue
+		}
+		rx, _ := strconv.ParseUint(fields[0], 10, 64)
+		tx, _ := strconv.ParseUint(fields[8], 10, 64)
+		totalRx += rx
+		totalTx += tx
+	}
+	return totalRx, totalTx, nil
 }
 
 func readCPUSample() (cpuSample, error) {
@@ -162,7 +282,7 @@ func readMemoryMetrics() MemoryMetrics {
 	if err != nil {
 		return MemoryMetrics{}
 	}
-	var totalKB, availKB, freeKB, buffersKB, cachedKB uint64
+	var totalKB, availKB, freeKB, buffersKB, cachedKB, swapTotalKB, swapFreeKB uint64
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
@@ -184,6 +304,10 @@ func readMemoryMetrics() MemoryMetrics {
 			buffersKB = val
 		case "Cached:":
 			cachedKB = val
+		case "SwapTotal:":
+			swapTotalKB = val
+		case "SwapFree:":
+			swapFreeKB = val
 		}
 	}
 	if availKB == 0 {
@@ -196,10 +320,16 @@ func readMemoryMetrics() MemoryMetrics {
 	if totalKB > availKB {
 		usedKB = totalKB - availKB
 	}
+	swapUsedKB := uint64(0)
+	if swapTotalKB > swapFreeKB {
+		swapUsedKB = swapTotalKB - swapFreeKB
+	}
 	return MemoryMetrics{
 		TotalBytes:     totalKB * 1024,
 		UsedBytes:      usedKB * 1024,
 		AvailableBytes: availKB * 1024,
+		SwapTotalBytes: swapTotalKB * 1024,
+		SwapUsedBytes:  swapUsedKB * 1024,
 		UsagePercent:   roundOne(float64(usedKB) / float64(totalKB) * 100),
 	}
 }
@@ -243,10 +373,75 @@ func readKernelVersion() string {
 	return strings.TrimSpace(string(data))
 }
 
-func readDiskMetrics(path string) DiskMetrics {
+func unescapeMountPath(s string) string {
+	r := strings.NewReplacer(
+		`\040`, " ",
+		`\011`, "\t",
+		`\012`, "\n",
+		`\134`, `\`,
+	)
+	return r.Replace(s)
+}
+
+func readAllDiskMetrics() []DiskMetrics {
+	data, err := os.ReadFile("/proc/mounts")
+	if err != nil {
+		return []DiskMetrics{readDiskMetrics("/", "", "")}
+	}
+
+	seenDevices := map[string]bool{}
+	seenPaths := map[string]bool{}
+	var disks []DiskMetrics
+
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 3 {
+			continue
+		}
+		device := fields[0]
+		mountPath := unescapeMountPath(fields[1])
+		fsType := fields[2]
+
+		if virtualFSTypes[fsType] {
+			continue
+		}
+		if strings.HasPrefix(mountPath, "/proc") ||
+			strings.HasPrefix(mountPath, "/sys") ||
+			strings.HasPrefix(mountPath, "/dev") ||
+			strings.HasPrefix(mountPath, "/run") ||
+			strings.HasPrefix(mountPath, "/snap") {
+			continue
+		}
+		// Skip duplicate bind mounts of the same block device (keep first, prefer /).
+		if strings.HasPrefix(device, "/dev/") && seenDevices[device] && mountPath != "/" {
+			continue
+		}
+		if seenPaths[mountPath] {
+			continue
+		}
+
+		dm := readDiskMetrics(mountPath, device, fsType)
+		if dm.TotalBytes == 0 {
+			continue
+		}
+		seenPaths[mountPath] = true
+		if strings.HasPrefix(device, "/dev/") {
+			seenDevices[device] = true
+		}
+		disks = append(disks, dm)
+	}
+
+	if len(disks) == 0 {
+		return []DiskMetrics{readDiskMetrics("/", "", "")}
+	}
+	return disks
+}
+
+func readDiskMetrics(path, device, fsType string) DiskMetrics {
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(path, &stat); err != nil {
-		return DiskMetrics{Path: path}
+		return DiskMetrics{Path: path, Device: device, FSType: fsType}
 	}
 	blockSize := uint64(stat.Bsize)
 	total := stat.Blocks * blockSize
@@ -260,7 +455,9 @@ func readDiskMetrics(path string) DiskMetrics {
 		pct = roundOne(float64(used) / float64(total) * 100)
 	}
 	return DiskMetrics{
+		Device:       device,
 		Path:         path,
+		FSType:       fsType,
 		TotalBytes:   total,
 		UsedBytes:    used,
 		FreeBytes:    free,
@@ -275,7 +472,6 @@ func readTopProcesses(ctx context.Context, limit int) []ProcessInfo {
 	cmd := exec.CommandContext(cmdCtx, "ps", "-eo", "pid=,user=,pcpu=,pmem=,comm=", "--sort=-pcpu")
 	out, err := cmd.Output()
 	if err != nil {
-		// Fallback for systems without --sort (e.g. macOS)
 		cmd = exec.CommandContext(cmdCtx, "ps", "-eo", "pid=,user=,pcpu=,pmem=,comm=")
 		out, err = cmd.Output()
 		if err != nil {

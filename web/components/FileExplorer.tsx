@@ -248,7 +248,7 @@ export function FileExplorer() {
               setPreviewError(null)
             }}
           />
-          <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface shadow-xl">
+          <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-xl">
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
               <div className="min-w-0">
                 <h2 className="truncate font-mono text-[13.5px] font-semibold text-fg">

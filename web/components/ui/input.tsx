@@ -10,7 +10,7 @@ export function Input({
     <input
       type={type}
       className={cn(
-        'h-9 w-full min-w-0 rounded-[0.75rem] border border-border bg-surface px-3 text-[13px] text-fg transition-colors outline-none',
+        'h-9 w-full min-w-0 rounded-[0.75rem] border border-border bg-surface px-3 text-[16px] text-fg transition-colors outline-none sm:text-[13px]',
         'placeholder:text-placeholder focus-visible:border-border-strong',
         'disabled:cursor-not-allowed disabled:opacity-40',
         className

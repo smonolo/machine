@@ -3,13 +3,30 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Activity, FolderOpen, LogOut, Menu, Terminal, X } from 'lucide-react'
+import {
+  Activity,
+  FolderOpen,
+  LogOut,
+  Menu,
+  Network,
+  ScrollText,
+  Server,
+  Sparkles,
+  Terminal,
+  Users,
+  X,
+} from 'lucide-react'
+import { AiChatDrawer } from '@/components/AiChatDrawer'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
   { href: '/', label: 'Monitor', icon: Activity },
+  { href: '/services', label: 'Services', icon: Server },
+  { href: '/network', label: 'Network', icon: Network },
+  { href: '/users', label: 'Users', icon: Users },
+  { href: '/logs', label: 'Logs', icon: ScrollText },
   { href: '/files', label: 'Files', icon: FolderOpen },
   { href: '/shell', label: 'Shell', icon: Terminal },
 ]
@@ -25,6 +42,7 @@ export function AppShell({
 }) {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
 
   const navContent = (
     <div className="flex h-full flex-col justify-between gap-4 p-3">
@@ -128,7 +146,7 @@ export function AppShell({
             className="fixed inset-0 bg-black/40"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[80vw] border-r border-border bg-surface shadow-lg">
+          <aside className="relative z-10 w-64 max-w-[80vw] border-r border-border bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-lg">
             {navContent}
           </aside>
         </div>
@@ -136,7 +154,7 @@ export function AppShell({
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-surface px-4 pt-[env(safe-area-inset-top)]">
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"
@@ -155,15 +173,27 @@ export function AppShell({
               )?.label ?? 'Machine'}
             </span>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" onClick={() => setAiOpen(true)}>
+              <Sparkles className="size-3.5" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Ask AI</span>
+            </Button>
+            <ThemeToggle />
+          </div>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto bg-canvas p-4 sm:p-6">
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-canvas p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
             {children}
           </div>
         </main>
       </div>
+
+      <AiChatDrawer
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        activePage={pathname}
+      />
     </div>
   )
 }
