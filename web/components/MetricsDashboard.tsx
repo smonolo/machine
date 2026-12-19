@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 
 const POLL_INTERVAL_MS = 3_000
 const MAX_HISTORY = 40
+const DEFAULT_PROCESS_LIMIT = 10
 
 function formatClock(ms: number): string {
   return new Date(ms).toLocaleTimeString('en-US', {
@@ -33,6 +34,7 @@ export function MetricsDashboard() {
   const [data, setData] = useState<MetricsSnapshot | null>(null)
   const [history, setHistory] = useState<ChartPoint[]>([])
   const [processFilter, setProcessFilter] = useState('')
+  const [showAllProcesses, setShowAllProcesses] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [live, setLive] = useState(true)
@@ -107,6 +109,12 @@ export function MetricsDashboard() {
         String(p.pid).includes(q)
     )
   }, [data, processFilter])
+
+  const hasProcessFilter = processFilter.trim().length > 0
+  const visibleProcesses =
+    showAllProcesses || hasProcessFilter
+      ? filteredProcesses
+      : filteredProcesses.slice(0, DEFAULT_PROCESS_LIMIT)
 
   const swapTotal = data?.memory.swapTotalBytes ?? 0
   const swapUsed = data?.memory.swapUsedBytes ?? 0
@@ -407,8 +415,8 @@ export function MetricsDashboard() {
                     Loading processes...
                   </td>
                 </tr>
-              ) : filteredProcesses.length > 0 ? (
-                filteredProcesses.map(proc => (
+              ) : visibleProcesses.length > 0 ? (
+                visibleProcesses.map(proc => (
                   <tr key={proc.pid} className="hover:bg-surface-hover">
                     <td className="px-4 py-2 text-muted tabular-nums">
                       {proc.pid}
@@ -436,6 +444,25 @@ export function MetricsDashboard() {
             </tbody>
           </table>
         </div>
+
+        {!hasProcessFilter &&
+        filteredProcesses.length > DEFAULT_PROCESS_LIMIT ? (
+          <div className="flex items-center justify-between border-t border-border px-4 py-2 text-[12px] text-muted">
+            <span>
+              Showing {visibleProcesses.length} of {filteredProcesses.length}{' '}
+              processes
+            </span>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => setShowAllProcesses(prev => !prev)}
+            >
+              {showAllProcesses
+                ? `Show top ${DEFAULT_PROCESS_LIMIT}`
+                : `Show all (${filteredProcesses.length})`}
+            </Button>
+          </div>
+        ) : null}
       </section>
     </div>
   )
