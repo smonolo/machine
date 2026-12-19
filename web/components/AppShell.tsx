@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   Activity,
-  ChevronRight,
   Clock,
   FolderOpen,
   LogOut,
@@ -27,49 +26,41 @@ const NAV_ITEMS = [
   {
     href: '/',
     label: 'Monitor',
-    description: 'Overview, charts & disks',
     icon: Activity,
   },
   {
     href: '/services',
     label: 'Services',
-    description: 'Systemd units & states',
     icon: Server,
   },
   {
     href: '/cron',
     label: 'Cron',
-    description: 'Crontabs & systemd timers',
     icon: Clock,
   },
   {
     href: '/network',
     label: 'Network',
-    description: 'Interfaces & listening ports',
     icon: Network,
   },
   {
     href: '/users',
     label: 'Users',
-    description: 'Logins, groups & sessions',
     icon: Users,
   },
   {
     href: '/logs',
     label: 'Logs',
-    description: 'Systemd journal entries',
     icon: ScrollText,
   },
   {
     href: '/files',
     label: 'Files',
-    description: 'Read-only filesystem browser',
     icon: FolderOpen,
   },
   {
     href: '/shell',
     label: 'Shell',
-    description: 'Bounded web console',
     icon: Terminal,
   },
 ]
@@ -127,7 +118,7 @@ export function AppShell({
         </div>
 
         <nav aria-label="Main navigation">
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-0.5">
             {NAV_ITEMS.map(item => {
               const Icon = item.icon
               const active =
@@ -140,39 +131,20 @@ export function AppShell({
                     href={item.href}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
-                      'flex min-h-[48px] w-full items-center gap-2.5 rounded-[0.75rem] px-3 py-2 text-left text-fg transition-colors',
+                      'flex min-h-10 items-center gap-2.5 rounded-[0.625rem] px-2.5 py-2 text-[13px] transition-colors sm:min-h-9',
                       active
-                        ? 'bg-surface-muted hover:bg-surface-muted/80'
-                        : 'hover:bg-surface-hover'
+                        ? 'bg-surface-muted font-medium text-fg'
+                        : 'text-fg hover:bg-surface-hover'
                     )}
                   >
                     <Icon
                       className={cn(
-                        'size-5 shrink-0',
+                        'size-4 shrink-0',
                         active ? 'text-fg' : 'text-muted'
                       )}
                       strokeWidth={1.75}
                     />
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={cn(
-                          'block truncate text-[13px]',
-                          active ? 'font-semibold' : 'font-medium'
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                      <span className="block truncate text-[11px] text-muted">
-                        {item.description}
-                      </span>
-                    </span>
-                    <ChevronRight
-                      className={cn(
-                        'size-3.5 shrink-0',
-                        active ? 'text-muted' : 'text-placeholder'
-                      )}
-                      strokeWidth={1.75}
-                    />
+                    <span className="truncate">{item.label}</span>
                   </Link>
                 </li>
               )
