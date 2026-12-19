@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "description": "Minimal VM monitoring, file explorer, and shell console powered by Next.js on Vercel and a lightweight Go agent on the VM.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/smonolo/machine.git"
+  },
+  "homepage": "https://github.com/smonolo/machine#readme",
+  "bugs": {
+    "url": "https://github.com/smonolo/machine/issues"
+  },
   "workspaces": [
     "web"
   ],

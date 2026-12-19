@@ -61,4 +61,12 @@ npm run dev
 
 ## Security Notes
 
-See [SECURITY.md](SECURITY.md) for the security model and hardening checklist.
+See [SECURITY.md](SECURITY.md) for the security model, hardening checklist, and how to report vulnerabilities.
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md) before opening an issue or pull request.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
