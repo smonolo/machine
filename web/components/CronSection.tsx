@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { AlertCircle, RefreshCw, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,9 +10,19 @@ import type { CronResponse } from '@/lib/types'
 
 type CronTab = 'jobs' | 'timers' | 'scripts'
 
+const VALID_TABS = new Set<CronTab>(['jobs', 'timers', 'scripts'])
+const TAB_LABELS: Record<CronTab, string> = {
+  jobs: 'Cron jobs',
+  timers: 'Systemd timers',
+  scripts: 'Periodic dirs',
+}
+
 export function CronSection() {
+  const searchParams = useSearchParams()
+  const subParam = searchParams.get('sub') as CronTab | null
+  const tab: CronTab = subParam && VALID_TABS.has(subParam) ? subParam : 'jobs'
+
   const [data, setData] = useState<CronResponse | null>(null)
-  const [tab, setTab] = useState<CronTab>('jobs')
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -108,24 +119,9 @@ export function CronSection() {
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ['jobs', 'Cron jobs'],
-              ['timers', 'Systemd timers'],
-              ['scripts', 'Periodic dirs'],
-            ] as [CronTab, string][]
-          ).map(([key, label]) => (
-            <Button
-              key={key}
-              variant={tab === key ? 'secondary' : 'outline'}
-              size="xs"
-              onClick={() => setTab(key)}
-            >
-              {label} ({counts[key]})
-            </Button>
-          ))}
-        </div>
+        <span className="font-mono text-[12px] text-muted tabular-nums">
+          {TAB_LABELS[tab]} ({counts[tab]})
+        </span>
 
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-placeholder" />

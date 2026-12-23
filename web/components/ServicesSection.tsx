@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { AlertCircle, RefreshCw, ScrollText, Search, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,9 +10,20 @@ import type { LogsResponse, ServicesResponse } from '@/lib/types'
 
 type StatusFilter = 'all' | 'active' | 'failed' | 'inactive'
 
+const VALID_FILTERS = new Set<StatusFilter>([
+  'all',
+  'active',
+  'failed',
+  'inactive',
+])
+
 export function ServicesSection() {
+  const searchParams = useSearchParams()
+  const subParam = searchParams.get('sub') as StatusFilter | null
+  const filter: StatusFilter =
+    subParam && VALID_FILTERS.has(subParam) ? subParam : 'all'
+
   const [data, setData] = useState<ServicesResponse | null>(null)
-  const [filter, setFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -119,21 +131,10 @@ export function ServicesSection() {
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(['all', 'active', 'failed', 'inactive'] as StatusFilter[]).map(
-            key => (
-              <Button
-                key={key}
-                variant={filter === key ? 'secondary' : 'outline'}
-                size="xs"
-                onClick={() => setFilter(key)}
-                className="capitalize"
-              >
-                {key} ({counts[key]})
-              </Button>
-            )
-          )}
-        </div>
+        <span className="font-mono text-[12px] text-muted tabular-nums">
+          {filtered.length} of {counts.all} services
+          {filter !== 'all' ? ` (${filter}: ${counts[filter]})` : ''}
+        </span>
 
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-placeholder" />

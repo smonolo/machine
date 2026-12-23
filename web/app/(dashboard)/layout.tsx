@@ -17,9 +17,5 @@ export default async function DashboardLayout({
 
   const { isConfigured } = getAgentConfig()
 
-  return (
-    <AppShell userEmail={session.email} agentConfigured={isConfigured}>
-      {children}
-    </AppShell>
-  )
+  return <AppShell agentConfigured={isConfigured}>{children}</AppShell>
 }
